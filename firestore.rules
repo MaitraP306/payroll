@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasStoreAccess(storeId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/storeAccess/$(request.auth.uid))
+        && get(/databases/$(database)/documents/storeAccess/$(request.auth.uid)).data.storeIds is list
+        && storeId in get(/databases/$(database)/documents/storeAccess/$(request.auth.uid)).data.storeIds;
+    }
+    match /storeAccess/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    match /stores/{storeId} {
+      allow get: if hasStoreAccess(storeId);
+      allow list, create, update, delete: if false;
+    }
+    match /employees/{employeeId} {
+      allow get, list: if hasStoreAccess(resource.data.storeId);
+      allow create: if hasStoreAccess(request.resource.data.storeId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.active == true;
+      allow update, delete: if false;
+    }
+    match /scheduleEntries/{entryId} {
+      allow read: if hasStoreAccess(resource.data.storeId);
+      allow create: if hasStoreAccess(request.resource.data.storeId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.date is string
+        && request.resource.data.employeeName is string
+        && request.resource.data.startTime is string
+        && request.resource.data.endTime is string;
+      allow update: if hasStoreAccess(resource.data.storeId)
+        && hasStoreAccess(request.resource.data.storeId)
+        && request.resource.data.storeId == resource.data.storeId;
+      allow delete: if hasStoreAccess(resource.data.storeId);
+    }
+  }
+}
