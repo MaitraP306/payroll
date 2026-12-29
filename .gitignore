@@ -10,3 +10,12 @@ render-backend/node_modules/
 
 *.log
 .DS_Store
+
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+**/firebase-service-account.json
+**/.env
+**/node_modules/

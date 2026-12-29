@@ -1,3 +1,6 @@
+
+import 'dotenv/config'
+import fs from 'node:fs'
 import express from 'express'
 import cors from 'cors'
 import rateLimit from 'express-rate-limit'
@@ -5,7 +8,12 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 
-const required = ['DEEPSEEK_API_KEY', 'FIREBASE_SERVICE_ACCOUNT_JSON']
+// -----------------------------------------------------------------------------
+// Environment and Firebase initialization
+// -----------------------------------------------------------------------------
+
+const required = ['GOOGLE_API_KEY', 'FIREBASE_SERVICE_ACCOUNT_PATH']
+
 for (const name of required) {
   if (!process.env[name]) {
     console.error(`Missing required environment variable: ${name}`)
@@ -14,120 +22,784 @@ for (const name of required) {
 }
 
 let serviceAccount
+
 try {
-  serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
-  if (serviceAccount.private_key) serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n')
-} catch {
-  console.error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.')
+  serviceAccount = JSON.parse(
+    fs.readFileSync(process.env.FIREBASE_SERVICE_ACCOUNT_PATH, 'utf8')
+  )
+
+  if (serviceAccount.private_key) {
+    serviceAccount.private_key =
+      serviceAccount.private_key.replace(/\\n/g, '\n')
+  }
+} catch (error) {
+  console.error('Could not load Firebase service account:', error.message)
   process.exit(1)
 }
 
-if (!getApps().length) initializeApp({ credential: cert(serviceAccount), projectId: serviceAccount.project_id })
+if (!getApps().length) {
+  initializeApp({
+    credential: cert(serviceAccount),
+    projectId: serviceAccount.project_id,
+  })
+}
+
 const auth = getAuth()
 const db = getFirestore()
+
 const app = express()
 const port = Number(process.env.PORT || 10000)
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
-  .split(',').map(v => v.trim()).filter(Boolean)
+
+const allowedOrigins = (
+  process.env.ALLOWED_ORIGINS ||
+  'http://localhost:5173,http://127.0.0.1:5173'
+)
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean)
 
 app.disable('x-powered-by')
+
 app.use(cors({
   origin(origin, callback) {
-    // Requests without Origin are allowed for health checks and server-side callers;
-    // all schedule parsing requests still require a valid Firebase ID token.
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true)
+    }
+
     return callback(new Error('Origin is not allowed by CORS.'))
   },
   methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   maxAge: 86400,
 }))
+
 app.use(express.json({ limit: '1mb' }))
-app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }))
 
-app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }))
+app.use('/api/', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+}))
 
-const cleanString = (value, max = 300) => typeof value === 'string' ? value.trim().slice(0, max) : ''
+// -----------------------------------------------------------------------------
+// General helpers
+// -----------------------------------------------------------------------------
+
+const cleanString = (value, max = 300) =>
+  typeof value === 'string' ? value.trim().slice(0, max) : ''
+
+function normalizeClockTime(value) {
+  if (typeof value !== 'string') return ''
+
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})$/)
+
+  if (!match) return ''
+
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+
+  if (hour > 23 || minute > 59) return ''
+
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+function isValidTime(value) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+function isValidDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+
+  const date = new Date(`${value}T00:00:00.000Z`)
+
+  return !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+}
+
+// -----------------------------------------------------------------------------
+// Store settings and closing-time resolution
+// Firestore schema: storeSettings/{storeId}
+// Expected fields: openTime and closeTime (HH:mm)
+// -----------------------------------------------------------------------------
+
+function getStoreClosingTime(storeSettings) {
+  if (!storeSettings || typeof storeSettings !== 'object') return ''
+  return normalizeClockTime(storeSettings.closeTime)
+}
+
+function resolveClosingMarkers(shifts, storeSettings) {
+  const closingTime = getStoreClosingTime(storeSettings)
+
+  return shifts.map(shift => {
+    const isClosingMarker = /^(c|close|closing)$/i.test(
+      String(shift.endTime || '').trim()
+    )
+
+    if (!isClosingMarker) return shift
+
+    if (!closingTime) {
+      return {
+        ...shift,
+        endTime: '',
+        warnings: [
+          ...new Set([
+            ...(shift.warnings || []),
+            'End time is marked C (closing), but storeSettings.closeTime is missing or invalid.',
+          ]),
+        ].slice(0, 5),
+      }
+    }
+
+    return {
+      ...shift,
+      endTime: closingTime,
+      notes: [
+        shift.notes,
+        'End time resolved from storeSettings.closeTime (C).',
+      ].filter(Boolean).join(' '),
+    }
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Gemini fallback models
+// -----------------------------------------------------------------------------
+
+// Override this list through GEMINI_MODELS in your environment.
+const DEFAULT_GEMINI_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-flash-latest',
+]
+
+const GEMINI_MODELS = (
+  process.env.GEMINI_MODELS ||
+  DEFAULT_GEMINI_MODELS.join(',')
+)
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean)
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+async function generateWithGeminiFallback({
+  system,
+  userMessage,
+  timeoutMs,
+}) {
+  const maxOutputTokens = Math.max(
+    4096,
+    Number(process.env.GEMINI_MAX_OUTPUT_TOKENS || 32768)
+  )
+
+  const maxRetries = Math.max(
+    1,
+    Math.min(3, Number(process.env.GEMINI_RETRIES_PER_MODEL || 2))
+  )
+
+  let lastError = null
+  let sawTruncation = false
+
+  const startedAt = Date.now()
+
+  for (const model of GEMINI_MODELS) {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      console.log('Gemini model attempt:', {
+        model,
+        attempt,
+        maxOutputTokens,
+      })
+
+      let response
+
+      try {
+        response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': process.env.GOOGLE_API_KEY,
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: system }],
+              },
+              contents: [
+                {
+                  role: 'user',
+                  parts: [{ text: userMessage }],
+                },
+              ],
+              generationConfig: {
+                temperature: 0,
+                responseMimeType: 'application/json',
+                maxOutputTokens,
+              },
+            }),
+            signal: AbortSignal.timeout(timeoutMs),
+          }
+        )
+      } catch (error) {
+        lastError = {
+          model,
+          message:
+            error?.name === 'TimeoutError' ||
+            error?.name === 'AbortError'
+              ? 'Request timed out.'
+              : error.message,
+        }
+
+        console.error('Gemini request failed:', lastError)
+
+        if (attempt < maxRetries) {
+          await sleep(1500 * attempt)
+          continue
+        }
+
+        break
+      }
+
+      let data
+
+      try {
+        data = await response.json()
+      } catch {
+        data = {}
+      }
+
+      if (!response.ok) {
+        const status = response.status
+        const message =
+          data?.error?.message ||
+          `Google API returned HTTP ${status}.`
+
+        lastError = { model, status, message }
+
+        console.error(
+          `Gemini ${model} returned HTTP ${status}:`,
+          message
+        )
+
+        if (status === 401 || status === 403) {
+          const error = new Error(message)
+          error.status = status
+          throw error
+        }
+
+        if ([408, 429, 500, 502, 503, 504].includes(status)) {
+          if (attempt < maxRetries) {
+            await sleep(2000 * attempt)
+            continue
+          }
+        }
+
+        // Try the next model.
+        break
+      }
+
+      const candidate = data.candidates?.[0]
+      const finishReason = candidate?.finishReason
+
+      const raw = Array.isArray(candidate?.content?.parts)
+        ? candidate.content.parts
+            .map(part =>
+              typeof part?.text === 'string' ? part.text : ''
+            )
+            .filter(Boolean)
+            .join('\n')
+            .trim()
+        : ''
+
+      console.log('Gemini response diagnostics:', {
+        selectedModel: model,
+        finishReason,
+        contentLength: raw.length,
+        promptFeedback: data.promptFeedback?.blockReason || null,
+      })
+
+      if (data.promptFeedback?.blockReason) {
+        lastError = {
+          model,
+          message: `Prompt blocked: ${data.promptFeedback.blockReason}`,
+        }
+        break
+      }
+
+      if (finishReason === 'MAX_TOKENS') {
+        sawTruncation = true
+
+        lastError = {
+          model,
+          message: 'The model reached its output-token limit.',
+        }
+
+        console.warn(
+          `Gemini ${model} reached MAX_TOKENS; trying the next model.`
+        )
+
+        break
+      }
+
+      if (!raw) {
+        lastError = {
+          model,
+          message: 'The model returned no usable text.',
+        }
+        break
+      }
+
+      console.log('Gemini extraction completed:', {
+        durationMs: Date.now() - startedAt,
+        selectedModel: model,
+      })
+
+      return {
+        raw,
+        selectedModel: model,
+        finishReason,
+      }
+    }
+  }
+
+  const error = new Error(
+    sawTruncation
+      ? 'All configured Gemini models reached their output-token limits.'
+      : `All configured Gemini models failed. ${lastError?.message || ''}`
+  )
+
+  error.status =
+    lastError?.status ||
+    (lastError?.message === 'Request timed out.' ? 504 : 502)
+
+  error.sawTruncation = sawTruncation
+  error.lastError = lastError
+
+  throw error
+}
+
+// -----------------------------------------------------------------------------
+// JSON extraction
+// -----------------------------------------------------------------------------
+
+function extractJSON(input) {
+  if (typeof input !== 'string' || !input.trim()) {
+    throw new Error('AI returned an empty response.')
+  }
+
+  const cleaned = input
+    .replace(/^\uFEFF/, '')
+    .replace(/```(?:json)?/gi, '')
+    .trim()
+
+  try {
+    return JSON.parse(cleaned)
+  } catch {
+    // Try to extract a JSON object from surrounding text.
+  }
+
+  const start = cleaned.indexOf('{')
+
+  if (start === -1) {
+    throw new Error('No JSON object found in AI response.')
+  }
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+
+  for (let i = start; i < cleaned.length; i++) {
+    const char = cleaned[i]
+
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (char === '\\') {
+        escaped = true
+      } else if (char === '"') {
+        inString = false
+      }
+
+      continue
+    }
+
+    if (char === '"') {
+      inString = true
+    } else if (char === '{') {
+      depth++
+    } else if (char === '}') {
+      depth--
+
+      if (depth === 0) {
+        return JSON.parse(cleaned.slice(start, i + 1))
+      }
+    }
+  }
+
+  throw new Error('AI returned incomplete JSON.')
+}
+
+// -----------------------------------------------------------------------------
+// Shift normalization
+// -----------------------------------------------------------------------------
+
+function normalizeShift(shift) {
+  const breakValue = Number(shift?.breakMinutes)
+
+  return {
+    date: cleanString(shift?.date, 10),
+    employeeName: cleanString(shift?.employeeName, 120),
+    role: cleanString(shift?.role, 120),
+    startTime: cleanString(shift?.startTime, 5),
+    endTime: cleanString(shift?.endTime, 10),
+
+    breakMinutes: Number.isFinite(breakValue)
+      ? Math.max(0, Math.min(240, Math.round(breakValue)))
+      : 0,
+
+    notes: cleanString(shift?.notes, 500),
+
+    warnings: Array.isArray(shift?.warnings)
+      ? shift.warnings
+          .filter(value => typeof value === 'string')
+          .slice(0, 5)
+          .map(value => value.slice(0, 200))
+      : [],
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Health check
+// -----------------------------------------------------------------------------
+
+app.get('/health', (_req, res) => {
+  res.status(200).json({ status: 'ok' })
+})
+
+// -----------------------------------------------------------------------------
+// Schedule parsing endpoint
+// -----------------------------------------------------------------------------
 
 app.post('/api/parse-schedule', async (req, res) => {
   try {
+    // 1. Authenticate the user.
+
     const authorization = req.headers.authorization || ''
     const match = authorization.match(/^Bearer\s+(.+)$/i)
-    if (!match) return res.status(401).json({ error: 'Sign in before importing a schedule.' })
+
+    if (!match) {
+      return res.status(401).json({
+        error: 'Sign in before importing a schedule.',
+      })
+    }
 
     let decoded
-    try { decoded = await auth.verifyIdToken(match[1]) }
-    catch { return res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' }) }
 
-    const { storeId, content, fileName, referenceDate } = req.body || {}
-    if (typeof storeId !== 'string' || !storeId.trim() || typeof content !== 'string' || typeof fileName !== 'string') {
-      return res.status(400).json({ error: 'storeId, fileName, and extracted document content are required.' })
+    try {
+      decoded = await auth.verifyIdToken(match[1])
+    } catch {
+      return res.status(401).json({
+        error: 'Your session is invalid or expired. Sign in again.',
+      })
     }
+
+    // 2. Validate the request.
+
+    const {
+      storeId,
+      content,
+      fileName,
+      referenceDate,
+    } = req.body || {}
+
+    if (
+      typeof storeId !== 'string' ||
+      !storeId.trim() ||
+      typeof content !== 'string' ||
+      typeof fileName !== 'string'
+    ) {
+      return res.status(400).json({
+        error: 'storeId, fileName, and extracted document content are required.',
+      })
+    }
+
     if (!content.trim() || content.length > 120000) {
-      return res.status(400).json({ error: 'Document text must be between 1 and 120,000 characters.' })
+      return res.status(400).json({
+        error: 'Document text must be between 1 and 120,000 characters.',
+      })
     }
+
+    // 3. Verify store access.
 
     const access = await db.doc(`storeAccess/${decoded.uid}`).get()
     const storeIds = access.data()?.storeIds
+
     if (!Array.isArray(storeIds) || !storeIds.includes(storeId)) {
-      return res.status(403).json({ error: 'You do not have access to this store.' })
+      return res.status(403).json({
+        error: 'You do not have access to this store.',
+      })
     }
 
-    const system = `You extract employee shift schedules from messy documents. Return ONLY valid JSON with this shape: {"shifts":[{"date":"YYYY-MM-DD","employeeName":"Full Name","role":"Position or empty string","startTime":"HH:mm","endTime":"HH:mm","breakMinutes":30,"notes":"","confidence":0.0,"warnings":[]}]}.
-Rules: identify every distinct shift; preserve employee names; normalize times to 24-hour HH:mm; convert dates to YYYY-MM-DD; use the reference date ${cleanString(referenceDate, 10)} only to resolve relative dates when justified; never invent a missing date, employee, or time. If a field cannot be determined, use an empty string for date/name/time and add a warning. Breaks are integer minutes (0 if not stated). Ignore totals, availability notes, and non-shift rows. Do not combine separate shifts. Keep notes concise. Maximum 400 shifts.`
+    // 4. Fetch operational hours from the same document used by SchedulePage.tsx.
+    // Firestore path: storeSettings/{storeId}
+    // Fields: openTime and closeTime.
 
-    const providerResponse = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: `Filename: ${cleanString(fileName, 200)}\n\nExtracted schedule:\n${content}` },
-        ],
-      }),
-      signal: AbortSignal.timeout(90000),
+    const storeSettingsSnapshot = await db
+      .doc(`storeSettings/${storeId}`)
+      .get()
+
+    const storeSettings = storeSettingsSnapshot.exists
+      ? storeSettingsSnapshot.data() || {}
+      : {}
+
+    const storeHours = {
+      openTime: normalizeClockTime(storeSettings.openTime),
+      closeTime: normalizeClockTime(storeSettings.closeTime),
+    }
+
+    console.log('Store operational hours loaded:', {
+      storeId,
+      settingsDocumentExists: storeSettingsSnapshot.exists,
+      openTimeConfigured: Boolean(storeHours.openTime),
+      closeTimeConfigured: Boolean(storeHours.closeTime),
     })
 
-    if (!providerResponse.ok) {
-      const detail = (await providerResponse.text()).slice(0, 500)
-      console.error('DeepSeek request failed:', providerResponse.status, detail)
-      return res.status(502).json({ error: `The AI provider returned HTTP ${providerResponse.status}. Check the backend logs.` })
+    // 5. Build the AI prompt.
+
+    const system = `
+You extract employee shifts from work schedules.
+
+Return ONLY valid JSON in this exact structure:
+
+{"shifts":[{"date":"YYYY-MM-DD","employeeName":"Full Name","role":"","startTime":"HH:mm","endTime":"HH:mm","breakMinutes":0}]}
+
+GENERAL RULES:
+- Extract every distinct employee shift.
+- Do not omit employees or days.
+- Preserve employee names as written.
+- Use 24-hour HH:mm times.
+- Use YYYY-MM-DD dates.
+- Use reference date ${cleanString(referenceDate, 10)} only when it legitimately resolves a relative date.
+- Never invent missing dates, employee names, roles, start times, or end times.
+- If a required value is genuinely unreadable, use an empty string.
+- breakMinutes must be an integer. Use 0 if no break is specified.
+- Ignore totals, availability notes, and non-shift rows.
+- Do not combine separate shifts.
+
+CLOSING-TIME RULES:
+- Interpret C or c in a shift's END-TIME cell as Closing.
+- Also recognize Close and Closing in the END-TIME cell.
+- This interpretation applies only to an end-time cell.
+- Do not interpret C in an employee name, note, or other column as closing.
+- When the end-time cell contains C, return the literal "C" as endTime.
+- The backend will replace C with the configured store closeTime.
+- Store operational hours are provided separately in the user message.
+- Never guess a closing time.
+- If no closing time is configured, leave it unresolved.
+
+OUTPUT RULES:
+- Maximum 400 shifts.
+- If no shifts exist, return {"shifts":[]}.
+- Do not include confidence, warnings, explanations, Markdown, or extra fields.
+- Ensure the JSON is complete and syntactically valid.
+`.trim()
+
+    const userMessage = `
+Filename: ${cleanString(fileName, 200)}
+
+Store operational hours from Firestore storeSettings/${storeId}:
+${JSON.stringify(storeHours)}
+
+IMPORTANT: This store uses a single configured closeTime for its schedule.
+If an end-time cell contains C, return "C" as endTime.
+The backend will replace C with the configured closeTime.
+
+Extracted schedule:
+${content}
+`.trim()
+
+    // 6. Call Gemini with model fallback.
+
+    const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 180000)
+
+    console.log('Starting Gemini schedule extraction:', {
+      fileName: cleanString(fileName, 100),
+      contentCharacters: content.length,
+      models: GEMINI_MODELS,
+      timeoutMs,
+    })
+
+    let generation
+
+    try {
+      generation = await generateWithGeminiFallback({
+        system,
+        userMessage,
+        timeoutMs,
+      })
+    } catch (error) {
+      console.error('Gemini model fallback exhausted:', {
+        message: error.message,
+        status: error.status || null,
+        lastError: error.lastError || null,
+      })
+
+      return res.status(error.status === 504 ? 504 : 502).json({
+        error: error.sawTruncation
+          ? 'Gemini models reached their output limits. Try importing a smaller schedule.'
+          : 'Google AI could not process this schedule. Check the backend logs.',
+      })
     }
 
-    const providerData = await providerResponse.json()
-    const raw = providerData.choices?.[0]?.message?.content
-    if (typeof raw !== 'string' || !raw) return res.status(502).json({ error: 'The AI returned an empty response.' })
+    const {
+      selectedModel,
+      raw,
+      finishReason,
+    } = generation
+
+    // 7. Parse the AI response.
 
     let parsed
-    try { parsed = JSON.parse(raw) }
-    catch { return res.status(502).json({ error: 'The AI response was not valid JSON. Please try again.' }) }
-    if (!Array.isArray(parsed.shifts)) return res.status(502).json({ error: 'The AI response did not contain a shifts array.' })
 
-    const shifts = parsed.shifts.slice(0, 400).map(s => ({
-      date: cleanString(s?.date, 10),
-      employeeName: cleanString(s?.employeeName, 120),
-      role: cleanString(s?.role, 120),
-      startTime: cleanString(s?.startTime, 5),
-      endTime: cleanString(s?.endTime, 5),
-      breakMinutes: Number.isFinite(Number(s?.breakMinutes)) ? Math.max(0, Math.min(240, Math.round(Number(s.breakMinutes)))) : 0,
-      notes: cleanString(s?.notes, 500),
-      confidence: Number.isFinite(Number(s?.confidence)) ? Math.max(0, Math.min(1, Number(s.confidence))) : undefined,
-      warnings: Array.isArray(s?.warnings) ? s.warnings.filter(v => typeof v === 'string').slice(0, 5).map(v => v.slice(0, 200)) : [],
-    }))
+    try {
+      parsed = extractJSON(raw)
+    } catch (error) {
+      console.error('AI JSON parsing failed:', {
+        selectedModel,
+        finishReason,
+        contentLength: raw.length,
+        parseError: error.message,
+        responsePreview: raw.slice(0, 200),
+      })
+
+      return res.status(502).json({
+        error: 'The AI response could not be parsed as valid JSON.',
+      })
+    }
+
+    // 8. Validate the response structure.
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !Array.isArray(parsed.shifts)
+    ) {
+      return res.status(502).json({
+        error: 'The AI response did not contain a valid shifts array.',
+      })
+    }
+
+    // 9. Normalize shifts and preserve C markers.
+
+    const normalizedShifts = parsed.shifts
+      .slice(0, 400)
+      .map(rawShift => {
+        const shift = normalizeShift(rawShift)
+
+        const rawEndTime =
+          typeof rawShift?.endTime === 'string'
+            ? rawShift.endTime.trim()
+            : ''
+
+        return {
+          ...shift,
+          endTime: /^(c|close|closing)$/i.test(rawEndTime)
+            ? 'C'
+            : shift.endTime,
+        }
+      })
+      .map(shift => {
+        const warnings = [...shift.warnings]
+
+        if (shift.date && !isValidDate(shift.date)) {
+          warnings.push('Invalid date format.')
+        }
+
+        if (shift.startTime && !isValidTime(shift.startTime)) {
+          warnings.push('Invalid start time format.')
+        }
+
+        if (
+          shift.endTime &&
+          shift.endTime !== 'C' &&
+          !isValidTime(shift.endTime)
+        ) {
+          warnings.push('Invalid end time format.')
+        }
+
+        if (!shift.employeeName) {
+          warnings.push('Employee name is missing.')
+        }
+
+        return {
+          ...shift,
+          warnings: [...new Set(warnings)].slice(0, 5),
+        }
+      })
+
+    // 10. Resolve C using the actual store closing time.
+
+    const shifts = resolveClosingMarkers(
+      normalizedShifts,
+      storeHours
+    )
+
+    // 11. Log diagnostics.
+
+    const shiftsWithWarnings = shifts.filter(
+      shift => shift.warnings.length > 0
+    )
+
+    console.log('Schedule extraction completed:', {
+      selectedModel,
+      extractedShifts: shifts.length,
+      shiftsWithWarnings: shiftsWithWarnings.length,
+      closingMarkersResolved: shifts.filter(
+        shift => shift.notes.includes('resolved from storeSettings.closeTime')
+      ).length,
+      unresolvedClosingMarkers: shifts.filter(
+        shift => shift.warnings.some(warning =>
+          warning.includes('marked C (closing)')
+        )
+      ).length,
+    })
+
     return res.status(200).json({ shifts })
+
   } catch (error) {
-    console.error('Schedule parsing failed:', error)
-    return res.status(500).json({ error: 'The schedule could not be parsed. Check the Render service logs.' })
+    console.error('Schedule parsing failed:', {
+      name: error?.name,
+      message: error?.message,
+    })
+
+    return res.status(500).json({
+      error: 'The schedule could not be parsed. Check backend logs.',
+    })
   }
 })
 
+// -----------------------------------------------------------------------------
+// Global error handler
+// -----------------------------------------------------------------------------
+
 app.use((error, _req, res, _next) => {
-  if (error?.message === 'Origin is not allowed by CORS.') return res.status(403).json({ error: error.message })
-  console.error('Unhandled backend error:', error)
-  return res.status(500).json({ error: 'Unexpected backend error.' })
+  if (error?.message === 'Origin is not allowed by CORS.') {
+    return res.status(403).json({ error: error.message })
+  }
+
+  console.error('Unhandled backend error:', error?.message || error)
+
+  return res.status(500).json({
+    error: 'Unexpected backend error.',
+  })
 })
 
-app.listen(port, '0.0.0.0', () => console.log(`Payroll AI backend listening on ${port}`))
+// -----------------------------------------------------------------------------
+// Start server
+// -----------------------------------------------------------------------------
+
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Payroll AI backend listening on ${port}`)
+})

@@ -22,7 +22,18 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.active == true;
-      allow update, delete: if false;
+      allow update: if hasStoreAccess(resource.data.storeId)
+        && hasStoreAccess(request.resource.data.storeId)
+        && request.resource.data.storeId == resource.data.storeId;
+      allow delete: if false;
+    }
+    match /storeSettings/{storeId} {
+      allow read: if hasStoreAccess(storeId);
+      allow create, update: if hasStoreAccess(storeId)
+        && request.resource.data.storeId == storeId
+        && request.resource.data.openTime is string
+        && request.resource.data.closeTime is string;
+      allow delete: if false;
     }
     match /scheduleEntries/{entryId} {
       allow read: if hasStoreAccess(resource.data.storeId);

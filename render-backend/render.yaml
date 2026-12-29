@@ -10,11 +10,15 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20
-      - key: DEEPSEEK_API_KEY
+      - key: GOOGLE_API_KEY
         sync: false
-      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+      - key: GEMINI_API_MODE
+        value: auto
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: FIREBASE_SERVICE_ACCOUNT_PATH
         sync: false
+      - key: AI_TIMEOUT_MS
+        value: 180000
       - key: ALLOWED_ORIGINS
         sync: false
-      - key: DEEPSEEK_MODEL
-        value: deepseek-chat

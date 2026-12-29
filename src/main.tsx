@@ -8,7 +8,7 @@ import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import DonePage from './pages/DonePage'
-// import SchedulePage from './pages/SchedulePage'
+import SettingsPage from './pages/SettingsPage'
 import './styles.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -22,7 +22,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           </Route>
-          <Route element={<ProtectedRoute />}><Route path="/done" element={<DonePage />} /></Route>
+          <Route element={<ProtectedRoute />}><Route path="/done" element={<DonePage />} /><Route path="/settings" element={<SettingsPage />} /></Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>
