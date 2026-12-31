@@ -558,6 +558,11 @@ app.post('/api/parse-schedule', async (req, res) => {
       openTime: normalizeClockTime(storeSettings.openTime),
       closeTime: normalizeClockTime(storeSettings.closeTime),
     }
+    const payrollRules = {
+      breakUnder4Minutes: Number(storeSettings.payrollRules?.breakUnder4Minutes ?? 0),
+      break4to5Minutes: Number(storeSettings.payrollRules?.break4to5Minutes ?? 15),
+      breakOver5Minutes: Number(storeSettings.payrollRules?.breakOver5Minutes ?? 30),
+    }
 
     console.log('Store operational hours loaded:', {
       storeId,
@@ -584,7 +589,9 @@ GENERAL RULES:
 - Use reference date ${cleanString(referenceDate, 10)} only when it legitimately resolves a relative date.
 - Never invent missing dates, employee names, roles, start times, or end times.
 - If a required value is genuinely unreadable, use an empty string.
-- breakMinutes must be an integer. Use 0 if no break is specified.
+- breakMinutes must be an integer.
+- Apply configured store break rules to each scheduled shift when no explicit break is printed: under 4 hours = ${payrollRules.breakUnder4Minutes} minutes; 4 through 5 hours inclusive = ${payrollRules.break4to5Minutes} minutes; over 5 hours = ${payrollRules.breakOver5Minutes} minutes.
+- If the schedule explicitly specifies a break, use that explicit duration instead.
 - Ignore totals, availability notes, and non-shift rows.
 - Do not combine separate shifts.
 
@@ -777,6 +784,96 @@ ${content}
     return res.status(500).json({
       error: 'The schedule could not be parsed. Check backend logs.',
     })
+  }
+})
+
+
+
+// -----------------------------------------------------------------------------
+// General punch-in / punch-out report extraction
+// -----------------------------------------------------------------------------
+
+app.post('/api/parse-punch-report', async (req, res) => {
+  try {
+    const authorization = req.headers.authorization || ''
+    const match = authorization.match(/^Bearer\s+(.+)$/i)
+    if (!match) return res.status(401).json({ error: 'Sign in before importing a punch report.' })
+
+    let decoded
+    try { decoded = await auth.verifyIdToken(match[1]) }
+    catch { return res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' }) }
+
+    const { storeId, content, fileName, periodStart, periodEnd } = req.body || {}
+    if (typeof storeId !== 'string' || !storeId.trim() || typeof content !== 'string' || !content.trim() || typeof fileName !== 'string') {
+      return res.status(400).json({ error: 'storeId, fileName, and report content are required.' })
+    }
+    if (content.length > 120000) return res.status(400).json({ error: 'Punch report text exceeds 120,000 characters. Split the report.' })
+    const access = await db.doc(`storeAccess/${decoded.uid}`).get()
+    const storeIds = access.data()?.storeIds
+    if (!Array.isArray(storeIds) || !storeIds.includes(storeId)) return res.status(403).json({ error: 'You do not have access to this store.' })
+
+    const system = `
+You extract raw employee attendance punches from a GENERAL punch-in/punch-out/time-clock report.
+The report may come from any vendor and may use different column names, date formats, employee identifiers, or layouts.
+Return ONLY valid JSON in this exact structure:
+{"punches":[{"date":"YYYY-MM-DD","employeeName":"Full Name","inTime":"HH:mm","outTime":"HH:mm","intervals":[{"inTime":"HH:mm","outTime":"HH:mm"}],"breakMinutes":0,"breaks":[{"outTime":"HH:mm","inTime":"HH:mm"}],"notes":""}]}
+Rules:
+- Extract every employee work interval for the requested period.
+- Preserve employee names exactly as written.
+- Normalize dates to YYYY-MM-DD and times to 24-hour HH:mm.
+- Pair clock-in with clock-out for each work interval.
+- If there are multiple work intervals on one date, return each interval as a separate punch object OR include every interval in the intervals array.
+- When using intervals, each item must contain its own inTime and outTime. Keep intervals in chronological order.
+- A break is a clock-out followed by a clock-in between work intervals.
+- Populate breaks with the exact break clock-out and clock-in times.
+- Do not treat a break interval as a work interval.
+- Do not populate breakMinutes when individual clock-out/clock-in punches are available.
+- Use breaks only as supplemental metadata; never duplicate a break already represented by separate work intervals.
+- When the report has multiple clock-in/clock-out pairs on one date, return each pair as a separate punch object.
+- Do not combine the first clock-in and final clock-out into one interval.
+- If only a total break duration is printed and no individual break punches exist, populate breakMinutes.
+- Do not assume a break duration based on scheduled hours.
+- Do not infer a break from a long gap unless the report clearly identifies it as a break.
+- Never fabricate missing punch values.
+- Use empty strings for missing inTime or outTime and add an explanatory notes string.
+- Ignore summary totals, pay rates, tips, and non-attendance rows.
+- Include only dates from ${cleanString(periodStart,10)} through ${cleanString(periodEnd,10)} when dates are available.
+- Do not calculate payroll hours, round times, deduct breaks, or apply business rules.
+- Maximum 800 punch intervals.
+- Return {"punches":[]} if none exist.
+`.trim()
+    const userMessage = `Filename: ${cleanString(fileName,200)}\nRequested period: ${cleanString(periodStart,10)} to ${cleanString(periodEnd,10)}\n\nPunch report:\n${content}`
+    const generation = await generateWithGeminiFallback({ system, userMessage, timeoutMs: Number(process.env.AI_TIMEOUT_MS || 180000) })
+    const parsed = extractJSON(generation.raw)
+    if (!parsed || !Array.isArray(parsed.punches)) return res.status(502).json({ error: 'AI response did not contain a valid punches array.' })
+    // Flatten both supported AI response shapes into one punch per actual
+    // work interval. This prevents split shifts from disappearing when the
+    // model returns a nested intervals array instead of separate punch rows.
+    const punches = parsed.punches.slice(0,800).flatMap(p => {
+      const date = cleanString(p?.date,10)
+      const employeeName = cleanString(p?.employeeName,120)
+      const intervals = Array.isArray(p?.intervals) && p.intervals.length
+        ? p.intervals
+        : [{ inTime: p?.inTime, outTime: p?.outTime }]
+      const validIntervals = intervals.map(interval => ({
+        inTime: normalizeClockTime(cleanString(interval?.inTime,10)),
+        outTime: normalizeClockTime(cleanString(interval?.outTime,10)),
+      })).filter(interval => interval.inTime && interval.outTime)
+      if (!date || date < cleanString(periodStart,10) || date > cleanString(periodEnd,10) || !employeeName) return []
+      return validIntervals.map((interval, index) => ({
+        date,
+        employeeName,
+        inTime: interval.inTime,
+        outTime: interval.outTime,
+        breakMinutes: index === 0 ? Math.max(0, Math.min(600, Number(p?.breakMinutes)||0)) : 0,
+        breaks: index === 0 && Array.isArray(p?.breaks) ? p.breaks.slice(0,10).map(b=>({outTime:normalizeClockTime(cleanString(b?.outTime,10)),inTime:normalizeClockTime(cleanString(b?.inTime,10))})).filter(b=>b.outTime&&b.inTime) : [],
+        notes: cleanString(p?.notes,300),
+      }))
+    }).slice(0,800).sort((a,b) => a.date.localeCompare(b.date) || a.employeeName.localeCompare(b.employeeName) || a.inTime.localeCompare(b.inTime))
+    return res.status(200).json({ punches, selectedModel: generation.selectedModel })
+  } catch (error) {
+    console.error('Punch report extraction failed:', { name:error?.name, message:error?.message, status:error?.status })
+    return res.status(error?.status === 504 ? 504 : 500).json({ error: 'The punch report could not be parsed. Check backend logs.' })
   }
 })
 

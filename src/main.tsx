@@ -9,6 +9,7 @@ import SignupPage from './pages/SignupPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import DonePage from './pages/DonePage'
 import SettingsPage from './pages/SettingsPage'
+import PayrollHoursPage from './pages/PayrollHoursPage'
 import './styles.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -22,7 +23,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           </Route>
-          <Route element={<ProtectedRoute />}><Route path="/done" element={<DonePage />} /><Route path="/settings" element={<SettingsPage />} /></Route>
+          <Route element={<ProtectedRoute />}><Route path="/home" element={<DonePage />} /><Route path="/settings" element={<SettingsPage />} /><Route path="/payroll-hours" element={<PayrollHoursPage />} /></Route>
+          <Route path="/done" element={<Navigate to="/home" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

@@ -77,3 +77,138 @@
 .hours-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:430px;margin:20px 0 12px}
 .settings-hint{margin:0 0 17px;color:#8795a4;font-size:10px;line-height:1.6}
 @media(max-width:600px){.settings-tabs{width:100%}.settings-tabs button{flex:1;padding:0 8px}.settings-panel{padding:13px}.settings-form-grid,.hours-fields{grid-template-columns:1fr}.settings-panel-head{align-items:flex-start}.settings-panel-head .primary-action{white-space:nowrap}}
+
+/* Biweekly payroll reconciliation */
+.payroll-panel{margin-bottom:18px}.payroll-select-grid{display:grid;grid-template-columns:1fr 1fr 1.2fr 1fr;gap:13px;align-items:end}.payroll-select-grid label{display:flex;flex-direction:column;gap:6px;color:#75869a;font-size:9px;font-weight:800;letter-spacing:.5px}.payroll-select-grid select,.payroll-select-grid input{height:38px;padding:0 10px;border:1px solid #dce5ed;border-radius:5px;background:#fff;color:#344d67;font:11px 'DM Sans',sans-serif}.payroll-period-end{height:38px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 10px;border-radius:5px;background:#f4f7fa}.payroll-period-end span{color:#8795a4;font-size:8px;font-weight:800}.payroll-period-end strong{color:#344d67;font-size:11px}.payroll-upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.payroll-upload-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #e4eaf0;border-radius:7px;background:#fbfcfd}.payroll-upload-card strong{color:#344d67;font-size:11px}.payroll-upload-card p{max-width:360px;margin:5px 0 0;color:#8291a0;font-size:9px;line-height:1.5}.upload-label{position:relative;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;cursor:pointer}.upload-label input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.payroll-meta{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;color:#8795a4;font-size:9px}.payroll-actions{display:flex;gap:9px;margin-top:16px}.payroll-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.payroll-stats>div{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid #e4eaf0;border-radius:7px;background:#fff}.payroll-stats span{color:#8795a4;font-size:8px;font-weight:800;letter-spacing:.6px}.payroll-stats strong{color:#294866;font-size:18px}.payroll-total-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 20px}.payroll-total-list>div{display:flex;justify-content:space-between;gap:10px;padding:11px 4px;border-bottom:1px solid #edf1f5;color:#52677e;font-size:10px}.payroll-total-list b{color:#294866;font-variant-numeric:tabular-nums}.payroll-table-wrap{overflow:auto;border:1px solid #e6ebf0;border-radius:7px}.payroll-table{width:100%;border-collapse:collapse;min-width:950px}.payroll-table th{position:sticky;top:0;padding:11px 10px;background:#f5f8fa;color:#77899b;text-align:left;font-size:8px;letter-spacing:.6px;text-transform:uppercase}.payroll-table td{padding:10px;border-top:1px solid #edf1f5;color:#4d6278;font-size:9px;vertical-align:top}.payroll-table td:last-child{min-width:270px;white-space:normal;line-height:1.5}.payroll-table tr.payroll-red{background:#fff0ef}.payroll-table tr.payroll-yellow{background:#fff8e8}.payroll-table tr.payroll-red td:first-child{border-left:3px solid #d65e57}.payroll-table tr.payroll-yellow td:first-child{border-left:3px solid #d6a33d}
+@media(max-width:850px){.payroll-select-grid{grid-template-columns:1fr 1fr}.payroll-upload-grid{grid-template-columns:1fr}.payroll-stats{grid-template-columns:1fr 1fr}.payroll-total-list{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.payroll-select-grid{grid-template-columns:1fr}.payroll-stats,.payroll-total-list{grid-template-columns:1fr}.payroll-upload-card{align-items:flex-start;flex-direction:column}.payroll-actions{flex-wrap:wrap}}
+
+/* Payroll hours calendar and detail view */
+.payroll-calendar-panel{overflow:hidden}
+.payroll-calendar-panel .settings-panel-head{align-items:center;margin-bottom:20px}
+.payroll-calendar-panel .settings-panel-head p{font-size:12px;line-height:1.5}
+.payroll-calendar-grid{display:grid;width:100%;grid-template-columns:minmax(112px,1.25fr) repeat(14,minmax(0,1fr));border:1px solid #e6ebf0;border-radius:10px;overflow:hidden;table-layout:fixed}
+.payroll-calendar-corner,.payroll-calendar-date{min-width:0;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px 2px;background:#f8fafc;border-bottom:1px solid #e6ebf0;color:#64748b;text-align:center}
+.payroll-calendar-corner{align-items:flex-start;padding-left:12px;font-size:10px;font-weight:700;letter-spacing:.5px}
+.payroll-calendar-date{border-left:1px solid #e6ebf0}
+.payroll-calendar-weekday{font-size:clamp(8px,.72vw,11px);color:#84909d}
+.payroll-calendar-date-label{display:inline-flex;margin-top:4px;font-size:clamp(9px,.82vw,12px);font-weight:700;color:#40566e}
+.payroll-calendar-employee{min-width:0;min-height:72px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 10px;border-bottom:1px solid #e6ebf0;background:#fff}
+.payroll-calendar-employee strong{overflow-wrap:anywhere;color:#34465a;font-size:clamp(9px,.85vw,12px)}
+.payroll-calendar-employee span{color:#718096;font-size:clamp(8px,.72vw,10px)}
+.payroll-day-cell{min-width:0;min-height:72px;padding:4px;border-left:1px solid #e8edf3;border-bottom:1px solid #e8edf3;background:#fff}
+.payroll-hour-empty{width:100%;height:100%;min-height:62px;border:1px solid #e5e9ee;border-radius:6px;background:#f0f2f5}
+.payroll-hour-card{width:100%;height:100%;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px;border:1px solid transparent;border-left-width:3px;border-radius:6px;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,filter .15s ease;font-family:inherit}
+.payroll-hour-card:hover{transform:translateY(-2px);box-shadow:0 5px 14px rgba(26,48,75,.12);filter:saturate(1.05)}
+.payroll-hour-card:focus-visible{outline:3px solid #8bb8e5;outline-offset:2px}
+.payroll-hour-card strong{font-size:clamp(11px,1.15vw,18px);font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.payroll-hour-card span{font-size:clamp(7px,.65vw,9px);font-weight:700;letter-spacing:.35px;text-transform:uppercase;opacity:.8}
+.payroll-hour-card--red{background:#fff0ef;border-color:#f2d2d0;border-left-color:#d94841;color:#a92f2a}
+.payroll-hour-card--yellow{background:#fff8e7;border-color:#f2e5bd;border-left-color:#d69b19;color:#805b0b}
+.payroll-hour-card--blue{background:#edf5fd;border-color:#d7e6f5;border-left-color:#3979b8;color:#245b91}
+.payroll-hour-card--white{background:#fff;border-color:#e5eaf0;border-left-color:#d7dee7;color:#34465a}
+.payroll-detail-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,29,47,.55);backdrop-filter:blur(3px)}
+.payroll-detail-dialog{width:min(560px,100%);max-height:min(82vh,760px);overflow-y:auto;padding:25px;border:1px solid rgba(220,230,240,.9);border-radius:16px;background:#fff;box-shadow:0 24px 80px rgba(9,28,49,.25)}
+.payroll-detail-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:19px;border-bottom:1px solid #edf1f5}
+.payroll-detail-eyebrow{color:#7890a8;font-size:9px;font-weight:800;letter-spacing:1.1px}
+.payroll-detail-header h2{margin:7px 0 4px;color:#203a55;font:700 21px Manrope,sans-serif;letter-spacing:-.4px}
+.payroll-detail-header p{margin:0;color:#8291a1;font-size:12px}
+.payroll-detail-close{width:34px;height:34px;flex:0 0 34px;border:1px solid #e5ebf1;border-radius:9px;background:#f8fafc;color:#60758a;font-size:22px;line-height:1;cursor:pointer}
+.payroll-detail-close:hover{background:#edf3f8;color:#254e76}
+.payroll-detail-summary{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:18px 0;padding:16px 18px;border:1px solid #dce9f6;border-radius:10px;background:linear-gradient(110deg,#f2f7fd,#f8fbff)}
+.payroll-detail-summary span{color:#71879d;font-size:9px;font-weight:800;letter-spacing:.8px}
+.payroll-detail-summary strong{color:#245b91;font-size:25px;font-variant-numeric:tabular-nums}
+.payroll-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.payroll-detail-grid>div{min-width:0;padding:12px;border:1px solid #e8edf2;border-radius:9px;background:#fbfcfe}
+.payroll-detail-grid span{display:block;margin-bottom:7px;color:#8795a4;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.45px}
+.payroll-detail-grid strong{display:block;color:#354d65;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.payroll-detail-section{margin-top:21px}
+.payroll-detail-section h3{margin:0 0 10px;color:#344d67;font-size:12px;font-weight:800}
+.payroll-detail-list{display:grid;gap:8px}
+.payroll-detail-flag{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid;border-radius:9px}
+.payroll-detail-flag--red{border-color:#f1d1cf;background:#fff7f6;color:#a6332e}
+.payroll-detail-flag--yellow{border-color:#f0e2bd;background:#fffbef;color:#85600e}
+.payroll-detail-flag--blue{border-color:#d9e7f5;background:#f5f9fe;color:#2d6498}
+.payroll-detail-flag-dot{width:8px;height:8px;flex:0 0 8px;margin-top:4px;border-radius:50%;background:currentColor}
+.payroll-detail-flag strong{font-size:10px;text-transform:uppercase;letter-spacing:.45px}
+.payroll-detail-flag p{margin:4px 0 0;color:#53677c;font-size:12px;line-height:1.5}
+.payroll-detail-empty{margin:0;padding:12px;border:1px solid #dce9f6;border-radius:8px;background:#f5f9fe;color:#416b91;font-size:12px}
+.payroll-detail-notes{display:grid;gap:7px;margin:0;padding-left:18px;color:#61758a;font-size:11px;line-height:1.55}
+@media(max-width:600px){.payroll-detail-dialog{padding:18px;border-radius:12px}.payroll-detail-grid{grid-template-columns:1fr}.payroll-detail-summary strong{font-size:22px}.payroll-calendar-panel .settings-panel-head{align-items:flex-start}}
+
+/* Keep the complete 14-day payroll period visible without horizontal scrolling. */
+@media(max-width:900px){
+  .payroll-calendar-grid{grid-template-columns:minmax(88px,1.1fr) repeat(14,minmax(0,1fr))}
+  .payroll-calendar-date{min-height:48px}
+  .payroll-calendar-weekday{font-size:7px}
+  .payroll-calendar-date-label{font-size:9px}
+  .payroll-day-cell{padding:2px;min-height:58px}
+  .payroll-hour-card,.payroll-hour-empty{min-height:52px}
+  .payroll-calendar-employee{padding:6px 7px;min-height:58px}
+  .payroll-calendar-employee strong{font-size:9px}
+  .payroll-calendar-employee span{font-size:8px}
+}
+@media(max-width:600px){
+  .payroll-calendar-grid{grid-template-columns:minmax(58px,.9fr) repeat(14,minmax(0,1fr))}
+  .payroll-calendar-corner{padding-left:5px;font-size:8px}
+  .payroll-calendar-weekday{display:none}
+  .payroll-calendar-date{min-height:38px;padding:2px 0}
+  .payroll-calendar-date-label{margin:0;font-size:8px}
+  .payroll-calendar-employee{padding:4px;min-height:48px}
+  .payroll-calendar-employee strong{font-size:8px;line-height:1.15}
+  .payroll-calendar-employee span{font-size:7px}
+  .payroll-day-cell{min-height:48px;padding:1px}
+  .payroll-hour-card,.payroll-hour-empty{min-height:44px;border-radius:3px}
+  .payroll-hour-card{border-left-width:2px}
+  .payroll-hour-card strong{font-size:9px;letter-spacing:-.3px}
+  .payroll-hour-card span{font-size:6px}
+}
+
+/* Payroll weekly view: biweekly employee total + selected-week total column */
+.payroll-calendar-heading{margin-bottom:16px}
+.payroll-week-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 14px;padding:11px 13px;border:1px solid #e6ebf1;border-radius:9px;background:#f8fafc}
+.payroll-week-label{display:flex;flex-direction:column;gap:4px}
+.payroll-week-label span{color:#8493a3;font-size:8px;font-weight:800;letter-spacing:1px}
+.payroll-week-label strong{color:#304b66;font-size:13px;font-weight:700}
+.payroll-week-nav{display:flex;align-items:center;gap:10px}
+.payroll-week-nav>span{min-width:34px;color:#667b91;font-size:10px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.payroll-week-arrow{width:32px;height:32px;display:grid;place-items:center;border:1px solid #dfe7ef;border-radius:7px;background:#fff;color:#315f8b;cursor:pointer;transition:background .15s,border-color .15s}
+.payroll-week-arrow:hover:not(:disabled){border-color:#b9cde0;background:#f0f6fc}
+.payroll-week-arrow:disabled{color:#bdc7d1;background:#f4f6f8;cursor:not-allowed}
+.payroll-week-layout{width:100%;min-width:0}
+.payroll-week-layout .payroll-calendar-grid{grid-template-columns:minmax(135px,1.45fr) repeat(7,minmax(0,1fr)) minmax(88px,.85fr);}
+.payroll-week-layout .payroll-calendar-employee{padding-left:10px;gap:5px}
+.payroll-week-layout .payroll-calendar-employee span{font-size:9px;color:#245b91;font-weight:700}
+.payroll-calendar-week-total-head{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:7px 3px;background:#f1f6fb;border-bottom:1px solid #e6ebf0;text-align:center}
+.payroll-calendar-week-total-head span{font-size:8px;color:#71849a;font-weight:800;letter-spacing:.5px}
+.payroll-calendar-week-total-head strong{font-size:10px;color:#304b66}
+.payroll-calendar-week-total{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:72px;padding:5px;border-bottom:1px solid #e6ebf0;background:#f8fafc;font-variant-numeric:tabular-nums}
+.payroll-calendar-week-total strong{font-size:12px;color:#245b91;font-weight:800}
+.payroll-calendar-week-total span{font-size:8px;color:#8292a3}
+.payroll-calendar-grand-label,.payroll-calendar-day-total,.payroll-calendar-grand-total{display:flex;align-items:center;justify-content:center;min-height:42px;padding:5px;border-top:1px solid #dce5ee;background:#f1f6fb;color:#405a73;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums}
+.payroll-calendar-grand-label{justify-content:flex-start;padding-left:10px;font-size:8px;letter-spacing:.5px}
+.payroll-calendar-grand-total{flex-direction:column;gap:2px;color:#174f83;font-size:12px}
+.payroll-calendar-grand-total span{font-size:8px;color:#71849a}
+@media(max-width:1050px){.payroll-week-layout .payroll-calendar-grid{grid-template-columns:minmax(112px,1.2fr) repeat(7,minmax(0,1fr)) minmax(76px,.8fr)}}
+@media(max-width:760px){.payroll-week-layout .payroll-calendar-grid{grid-template-columns:minmax(96px,1.1fr) repeat(7,minmax(0,1fr)) minmax(66px,.75fr)}.payroll-week-layout .payroll-calendar-employee{padding:6px}.payroll-week-layout .payroll-calendar-employee strong{font-size:9px}.payroll-calendar-week-total strong{font-size:10px}}
+@media(max-width:480px){.payroll-week-toolbar{align-items:flex-start}.payroll-week-label strong{font-size:11px}.payroll-week-layout .payroll-calendar-grid{grid-template-columns:minmax(76px,1.1fr) repeat(7,minmax(0,1fr)) minmax(54px,.75fr)}.payroll-week-layout .payroll-calendar-employee{padding:4px;min-height:52px}.payroll-week-layout .payroll-calendar-employee strong{font-size:8px;line-height:1.15}.payroll-week-layout .payroll-calendar-employee span{font-size:7px}.payroll-week-layout .payroll-calendar-date-label{font-size:8px}.payroll-week-layout .payroll-hour-card strong{font-size:9px}.payroll-calendar-week-total-head span{font-size:6px}.payroll-calendar-week-total-head strong{font-size:8px}.payroll-calendar-week-total strong{font-size:9px}.payroll-calendar-grand-label{font-size:6px;padding-left:4px}}
+
+
+/* Make each employee's full-period total immediately scannable. */
+.payroll-week-layout .payroll-calendar-employee{gap:7px;padding-top:8px;padding-bottom:8px}
+.payroll-week-layout .payroll-calendar-employee>strong{font-size:11px;line-height:1.25;color:#263f59}
+.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;padding:5px 7px;border:1px solid #b9d2ea;border-radius:6px;background:linear-gradient(135deg,#eaf3fc 0%,#dceafa 100%);color:#174f83;font-variant-numeric:tabular-nums}
+.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total b{font-size:15px;line-height:1;font-weight:850;letter-spacing:-.35px;color:#124b7e}
+.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total small{font-size:7px;line-height:1.15;font-weight:850;letter-spacing:.45px;text-align:right;color:#426b91}
+@media(max-width:760px){.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total{padding:4px 5px}.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total b{font-size:13px}.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total small{font-size:6px}}
+@media(max-width:480px){.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total{align-items:flex-start;flex-direction:column;gap:2px;padding:4px}.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total b{font-size:12px}.payroll-week-layout .payroll-calendar-employee .payroll-biweekly-total small{text-align:left;font-size:5px}}
+
+/* Break intervals shown in the daily payroll details dialog. */
+.payroll-detail-breaks{display:grid;gap:8px}
+.payroll-detail-break{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 13px;border:1px solid #e5ebf2;border-radius:9px;background:#f8fafc}
+.payroll-detail-break span{color:#748397;font-size:11px;font-weight:700}
+.payroll-detail-break strong{color:#263f59;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.payroll-detail-break{align-items:flex-start;flex-direction:column;gap:5px}}
+
+/* Payroll identity */
+.payroll-logo{display:inline-flex;align-items:center;gap:10px;color:#20578b;font-family:Manrope,sans-serif;font-size:19px;font-weight:800;letter-spacing:-.7px;white-space:nowrap}.payroll-logo svg{display:block;width:34px;height:34px;flex:none}.payroll-logo.compact svg{width:34px;height:34px}.payroll-logo.light{color:#fff}.workspace-brand{display:flex;align-items:center;gap:9px}.workspace-brand .payroll-logo{font-size:16px}.workspace-brand .payroll-logo svg{width:30px;height:30px}.workspace-brand-caption{margin-left:2px;color:#8b9bad;font-size:8px;font-weight:800;letter-spacing:1.2px}

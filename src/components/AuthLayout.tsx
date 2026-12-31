@@ -1,5 +1,6 @@
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
+import PayrollLogo from './PayrollLogo'
 
 export default function AuthLayout({ children, eyebrow, title, description }: {
   children: ReactNode; eyebrow: string; title: string; description: string
@@ -7,7 +8,7 @@ export default function AuthLayout({ children, eyebrow, title, description }: {
   return (
     <main className="auth-shell">
       <aside className="brand-panel">
-        <div className="brand-lockup"><span className="brand-mark">n.</span><span>northstar</span></div>
+        <div className="brand-lockup"><PayrollLogo /></div>
         <div className="brand-copy">
           <span className="overline">A quieter way forward</span>
           <h2>Make room for<br /><em>what matters.</em></h2>
@@ -20,7 +21,7 @@ export default function AuthLayout({ children, eyebrow, title, description }: {
         <div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit-dot" />
       </aside>
       <section className="form-panel">
-        <div className="mobile-brand"><span className="brand-mark">n.</span><span>northstar</span></div>
+        <div className="mobile-brand"><PayrollLogo /></div>
         <div className="form-wrap">
           <div className="form-heading">
             <span className="overline blue-overline">{eyebrow}</span>
@@ -29,7 +30,7 @@ export default function AuthLayout({ children, eyebrow, title, description }: {
           </div>
           {children}
         </div>
-        <footer className="form-footer"><span>© {new Date().getFullYear()} Northstar</span><a href="mailto:hello@example.com">Need a hand? <ArrowUpRight size={13} /></a></footer>
+        <footer className="form-footer"><span>© {new Date().getFullYear()} Payroll</span><a href="mailto:hello@example.com">Need a hand? <ArrowUpRight size={13} /></a></footer>
       </section>
     </main>
   )

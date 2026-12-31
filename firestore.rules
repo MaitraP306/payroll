@@ -10,11 +10,26 @@ service cloud.firestore {
     }
     match /storeAccess/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow list, create, update, delete: if false;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.storeIds is list
+        && request.resource.data.storeIds.size() == 1
+        && getAfter(/databases/$(database)/documents/stores/$(request.resource.data.storeIds[0])).data.createdBy == request.auth.uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.storeIds is list
+        && request.resource.data.storeIds.size() == resource.data.storeIds.size() + 1
+        && request.resource.data.storeIds.hasAll(resource.data.storeIds)
+        && request.resource.data.storeIds.hasAny([request.resource.data.storeIds[request.resource.data.storeIds.size() - 1]])
+        && getAfter(/databases/$(database)/documents/stores/$(request.resource.data.storeIds[request.resource.data.storeIds.size() - 1])).data.createdBy == request.auth.uid;
+      allow list, delete: if false;
     }
     match /stores/{storeId} {
       allow get: if hasStoreAccess(storeId);
-      allow list, create, update, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.franchise is string
+        && request.resource.data.active == true;
+      allow list, update, delete: if false;
     }
     match /employees/{employeeId} {
       allow get, list: if hasStoreAccess(resource.data.storeId);
@@ -31,9 +46,29 @@ service cloud.firestore {
       allow read: if hasStoreAccess(storeId);
       allow create, update: if hasStoreAccess(storeId)
         && request.resource.data.storeId == storeId
-        && request.resource.data.openTime is string
-        && request.resource.data.closeTime is string;
+        && (!('openTime' in request.resource.data) || request.resource.data.openTime is string)
+        && (!('closeTime' in request.resource.data) || request.resource.data.closeTime is string)
+        && (!('payrollRules' in request.resource.data) || request.resource.data.payrollRules is map);
       allow delete: if false;
+    }
+    match /payrollRuns/{runId} {
+      allow read: if hasStoreAccess(resource.data.storeId);
+      allow create: if hasStoreAccess(request.resource.data.storeId)
+        && request.resource.data.storeId is string
+        && request.resource.data.periodStart is string
+        && request.resource.data.periodEnd is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if hasStoreAccess(resource.data.storeId)
+        && hasStoreAccess(request.resource.data.storeId)
+        && request.resource.data.storeId == resource.data.storeId
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+      match /dailyDetails/{detailId} {
+        allow read, write: if hasStoreAccess(get(/databases/$(database)/documents/payrollRuns/$(runId)).data.storeId);
+      }
+      match /flags/{flagId} {
+        allow read, write: if hasStoreAccess(get(/databases/$(database)/documents/payrollRuns/$(runId)).data.storeId);
+      }
     }
     match /scheduleEntries/{entryId} {
       allow read: if hasStoreAccess(resource.data.storeId);

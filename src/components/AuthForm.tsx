@@ -53,7 +53,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       {error && <p className="form-message error-message" role="alert">{error}</p>}
       {success && <p className="form-message success-message" role="status">{success}</p>}
       <button className="submit-button" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : <>{mode === 'login' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}<ArrowRight size={17} /></>}</button>
-      {mode === 'login' && <p className="switch-copy">New to Northstar? <Link to="/signup">Create an account</Link></p>}
+      {mode === 'login' && <p className="switch-copy">New to Payroll? <Link to="/signup">Create an account</Link></p>}
       {mode === 'signup' && <p className="switch-copy">Already have an account? <Link to="/login">Sign in</Link></p>}
       {mode === 'reset' && <p className="switch-copy"><Link to="/login">Back to sign in</Link></p>}
       {mode === 'signup' && <p className="legal-copy">By creating an account, you agree to our <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.</p>}
