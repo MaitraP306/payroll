@@ -595,6 +595,22 @@ GENERAL RULES:
 - Ignore totals, availability notes, and non-shift rows.
 - Do not combine separate shifts.
 
+PDF TABLE COLUMN MAPPING — CRITICAL:
+- The extracted PDF text contains horizontal coordinates in the format [x=NUMBER].
+- These coordinates represent the original horizontal positions of text in the PDF.
+- Schedule tables are organized into vertical weekday columns.
+- First identify the weekday/date header cells and their horizontal x coordinates.
+- Build an explicit mapping from each weekday column's x coordinate to its printed calendar date.
+- Assign each shift to the weekday column based on its horizontal x coordinate.
+- A shift must inherit the date of the column in which it visually appears.
+- Match a shift to the nearest weekday column horizontally, not to the order in which text appears in the extracted content.
+- Do not shift dates forward or backward by one day.
+- Do not assume that the first shift belongs to Monday or that the last shift belongs to Saturday.
+- Saturday and Sunday are independent columns and must be preserved exactly.
+- Never infer a shift's date from the employee's other shifts.
+- Never use the reference date to override an explicitly printed weekday/date column.
+- If the column position cannot be determined reliably, return an empty date rather than guessing.
+
 CLOSING-TIME RULES:
 - Interpret C or c in a shift's END-TIME cell as Closing.
 - Also recognize Close and Closing in the END-TIME cell.
@@ -611,6 +627,9 @@ OUTPUT RULES:
 - If no shifts exist, return {"shifts":[]}.
 - Do not include confidence, warnings, explanations, Markdown, or extra fields.
 - Ensure the JSON is complete and syntactically valid.
+- Before returning JSON, verify that every shift date matches the printed date of its source weekday column.
+- Verify Saturday and Sunday shifts independently.
+- Do not move a shift into an adjacent weekday column.
 `.trim()
 
     const userMessage = `
