@@ -1,4 +1,4 @@
-import { or } from "firebase/firestore/lite"
+
 
 export type PayrollRules = {
   graceMinutes: number

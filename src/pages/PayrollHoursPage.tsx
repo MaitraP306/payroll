@@ -825,8 +825,8 @@ export default function PayrollHoursPage() {
           employeeCount: new Set(
             output.map(r => r.employeeName)
           ).size,
-          totalHours: output.reduce(
-            (total, row) => total + Number(row.hours || 0),
+          totalHours: output.reduce<number>(
+            (total, row) => total + Number(row.hours ?? 0),
             0
           ),
           updatedAt: serverTimestamp(),
