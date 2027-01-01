@@ -79,6 +79,9 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
           VITE_AI_API_URL: ${{ vars.VITE_AI_API_URL }}
 
+      - name: Add SPA routing fallback
+        run: cp dist/index.html dist/404.html
+
       - name: Upload build
         uses: actions/upload-pages-artifact@v3
         with:
